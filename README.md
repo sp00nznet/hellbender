@@ -11,8 +11,8 @@ branch.
 ## Status
 
 **Bring-up, pre-alpha.** It lifts, links and boots to its title screen on
-Windows, and F2 opens New Game. A mission starts but draws no frame yet. There is no release,
-installer or Linux build.
+Windows, and F2 opens New Game. A mission starts but draws no frame yet.
+There is no release, installer or Linux build.
 
 | Stage | State |
 |---|---|
