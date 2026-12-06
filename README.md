@@ -1,84 +1,82 @@
-# Hellbender — Static Recompilation
+# Hellbender: Static Recompilation
 
-**A from-the-binary static recompilation of _Hellbender_ (1996) — Microsoft &
-Terminal Reality's sequel to [Fury³](https://github.com/sp00nznet/fury3) — into native C.**
-
-Hellbender runs the **same voxel-landscape engine** as Fury³ and Terminal Velocity, so
-this project reuses the [Fury³ recompiler / pcrecomp toolbox](https://github.com/sp00nznet)
-wholesale. It was picked as the next target precisely to prove the toolchain generalises —
-and so far it does: the Fury³ lifter recompiled all 5,262 of Hellbender's functions with
-**zero changes**.
-
-> Part of the [pcrecomp](https://github.com/sp00nznet) family of PC static-recompilation
-> projects (civ · dinopark · elfish · fury3 · gta · recoil · crimsonskies · black & white · …).
-
----
+Static recompilation of **Hellbender** (Terminal Reality for Microsoft, 1996),
+the sequel to [Fury3](https://github.com/sp00nznet/fury3) on the same
+voxel-terrain engine, from its shipping `HELLBEND.EXE` to native C. A 32-bit
+host runs the lifted game on Windows, through Windows' own DLLs. No emulator,
+and nothing from IDA: every line comes from the binary, through the
+[pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain on its `main`
+branch.
 
 ## Status
 
-🟡 **Early bring-up — it lifts clean and compiles.** The whole binary is recompiled to C
-and the import bridge layer is generated; the runtime port + link is next.
+**Bring-up, pre-alpha.** It lifts, links and boots to its title screen on
+Windows. It does not reach the menu or a mission yet. There is no release,
+installer or Linux build.
 
-| Phase | What | State |
-|------:|------|:-----:|
-| 0 | Reconnaissance — PE analysis, import map, engine ID | ✅ done |
-| 1 | Disassembly — IDA headless function recovery (5,221 funcs) | ✅ done |
-| 3 | Lift to C — 5,262 funcs → 513,668 lines, **0 errors**, compiles to objects | ✅ done |
-| 4 | Shim layer — 507 import bridges generated; runtime port | 🟡 bridges done, runtime next |
-| 5 | Build & link — single exe | ⬜ next |
-| 6+ | Bring-up — CRT → WinMain → window → assets → render → flight | ⬜ |
+| Stage | State |
+|---|---|
+| Version recompiled | `HELLBEND.EXE`, 1,685,504 bytes, MS Link 3.10, MFC 4; byte-identical to the retail disc's; no copy protection in the file |
+| Lift | 9,361 functions in the dispatch table, 87.9% of `.text`, **0 errors**; pcrecomp `cpp/rtti.py`, `disasm32` and `drive32`, no IDA |
+| Windows | `runtime/native32`: the PODs load, the MFC frame comes up, and the 640x480 title screen draws, headless on the test VM |
+| Next | from the title into the menu (F2, New Game) and a mission; the attract demo stops with "corrupt save game file" |
 
-The blow-by-blow Fury³ playbook (the nine lifter fixes, CRT shims, host heap, POD asset
-system, WndProc bridge, GDI present path) all lives upstream in pcrecomp and Fury³'s
-[`docs/PROGRESS.md`](https://github.com/sp00nznet/fury3/blob/main/docs/PROGRESS.md) — most
-of it carries over directly. See [docs/PHASE0.md](docs/PHASE0.md) for the recon writeup.
+[docs/bringup.md](docs/bringup.md) logs each wall and its fix.
 
----
+## Screenshots
 
-## Why Hellbender
+![The title screen, from the recompiled game in a headless run on netlab](docs/screenshots/title.png)
 
-It's the cheapest, highest-confidence reuse of the Fury³ toolchain. Binary evidence
-(identical `"Unable to open sky.act"` error string, shared `.vox`/`.raw` asset names like
-`blast%d.raw` and `bigex%d.raw`) confirms it's the same Terminal Reality voxel engine —
-just one generation evolved and rebuilt with a newer compiler.
+## Getting Started
 
-| | Hellbender | Fury³ (for comparison) |
-|---|---|---|
-| Format | PE32, i386, Windows GUI | same |
-| Size | 1.68 MB (+ 60 KB overlay) | 645 KB |
-| Image base / entry | 0x00400000 / 0x004ADD30 | 0x00400000 |
-| Linker | MSVC 3.10 (1996) | MSVC 2.55 (1995) |
-| Imports | **507 across 11 DLLs** | 160 / 5 |
-| Functions (IDA) | 5,221 | 1,932 |
+You need **your own Hellbender** CD. The game folder is the one its setup
+makes, or the CD's files copied out:
 
-The bigger OS surface is mostly stub-able: Hellbender probes **DirectDraw / WinG /
-DISPDIB** for presentation and falls back to plain **GDI/StretchBlt** — the exact path
-Fury³ already drives — so the alternate backends, plus **Smacker** video (smackw32),
-**registry** config (ADVAPI32), and the **comctl32** property-sheet settings dialog, are
-all stubbed. The hot path (software voxel renderer → 8-bit DIB → StretchBlt, the USER
-message loop, KERNEL file/mem, WINMM audio) is the same shape as Fury³.
+- `HELLBEND.EXE` and `SMACKW32.DLL`;
+- `system\GAME.POD`, `STARTUP.POD`, `HELLBEND.INI` and `HELLBEND.INF`;
+- `system\Story\` for the movies.
 
----
+Nothing from the game is in this repository or downloaded for you. The lifted
+C is generated on your machine, into the gitignored `src/recomp/gen/`.
 
-## Building
+Windows needs Python 3.10+ with `pefile` and `capstone`, and Visual Studio
+2022's C++ x86 tools. Clone pcrecomp next to this folder as `pcrecomp`, or set
+`PCRECOMP` to a pcrecomp checkout. Then:
 
-You provide your own legally-obtained `HELLBEND.EXE` (this repo ships **no** game code or
-assets). Generate the C, then build:
-
-```bash
-py -3.11 run_lift.py          # IDA bounds → src/recomp/gen/recomp_*.c
-py -3.11 gen_imports.py       # → src/runtime/imports_gen.c  (507 bridges)
-# (runtime port + CMake build: in progress)
+```
+mklink /J game D:\HELLBEND
+py -3 tools\catalog.py     & rem the function catalog, about a minute
+py -3 run_lift.py          & rem the C, under a minute
+build.cmd                  & rem build\hellbender.exe
+build\hellbender.exe --run
 ```
 
----
+The last line of `run_lift.py` should read `9361 functions in the dispatch
+table, lift errors 0`.
+
+## Usage
+
+```
+build\hellbender.exe --run                 the game, in its own window
+build\hellbender.exe --run --game DIR      the game folder, if not game\
+```
+
+The test options:
+
+- `--headless`: run on a private desktop, with no window.
+- `--mute`: mute the run.
+- `--watchdog S`: stop after S seconds.
+- `--key VK@S`: press a key at second S.
+- `--shot S FILE`: save a screenshot at second S.
+
+## Building from source
+
+See Getting Started. On netlab, `netlab build hellbender --slot hellbender`
+builds on the farm, and `tools/vm.sh` runs a build on the test VM, headless
+and muted. Both are described in [docs/bringup.md](docs/bringup.md).
 
 ## License
 
-Tooling and original code in this repo: MIT. _Hellbender_ and all its assets are property
-of their respective owners; none are included here. This is a preservation and
-interoperability project.
-
----
-
-*Part of [pcrecomp](https://github.com/sp00nznet) — "everything old is new again."*
+MIT for this repository's own code ([LICENSE](LICENSE)). Hellbender is
+© 1996 Microsoft Corporation and Terminal Reality, Inc. None of its files,
+and nothing generated from them, is in this repository.
