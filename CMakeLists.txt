@@ -29,6 +29,8 @@ include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 
 add_executable(hellbender
   src/runtime/host.c
+  src/runtime/pad.c
+  src/runtime/sound.c
   ${PCRECOMP}/runtime/native32/native32.c
   ${PCRECOMP}/runtime/native32/modules32.c
   ${PCRECOMP}/runtime/recomp32/image_loader.c
@@ -36,6 +38,9 @@ add_executable(hellbender
 )
 # The generated C at /Od (-DPCRECOMP_GEN_OPT=ON for /O2).
 pcrecomp_gen_sources(hellbender)
+# The window: the shared presenter (Direct3D 11, F10, F11, hellbender-recomp.ini, the pad).
+include(${PCRECOMP}/cmake/pcrecomp_present.cmake)
+pcrecomp_present(hellbender)
 target_include_directories(hellbender PRIVATE
   src/runtime src/recomp/gen ${PCRECOMP}/runtime ${PCRECOMP}/runtime/native32 ${PCRECOMP}/runtime/recomp32)
 target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNINGS
@@ -46,7 +51,7 @@ target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_W
 target_link_options(hellbender PRIVATE /BASE:0x60000000 /FIXED:NO /DYNAMICBASE:NO
                                        /NXCOMPAT /LARGEADDRESSAWARE /STACK:0x40000
                                        /MANIFESTUAC:NO)
-set_source_files_properties(src/runtime/host.c PROPERTIES COMPILE_OPTIONS "/W3")
+set_source_files_properties(src/runtime/host.c src/runtime/pad.c src/runtime/sound.c PROPERTIES COMPILE_OPTIONS "/W3")
 target_link_libraries(hellbender PRIVATE user32 gdi32 kernel32 winmm advapi32 comdlg32 dbghelp)
 
 option(HELLBENDER_TRACE "record a ring buffer of lifted function entries" OFF)
