@@ -101,10 +101,21 @@ These are open walls:
 - **The attract demo:** in some runs, the demo (`DEMO\DEMO1.DMO` from
   `STARTUP.POD`) stops with "Fatal error: corrupt save game file". The record
   reader at `sub_0041E9E0` gets a short read.
-- **New Game:** F2 (the accelerator, as in Fury3) and Enter start a new
-  game. It loads `mission.ini`, looks for the movies and loads `cyber.vox`.
-  Then no frame is drawn: no new blit, with or without `--windowed`
-  (`[Graphics] autoFullScreen` = 0).
+- **New Game:** F2 opens MFC's "New Game" dialog (`CreateDialogIndirect`,
+  logged as `[dialog]`), the accelerator as in Fury3. Enter is "Begin
+  Mission". The game then loads `mission.ini`, looks for the movies, loads
+  `cyber.vox` and runs its mission loop: the watchdog's stack is in
+  `sub_004811E0` -> `sub_0041AB70` -> `sub_00419FA0` -> `sub_004144B0`.
+  It never presents a frame. There is no new blit, with or without
+  `--windowed` (`[Graphics] autoFullScreen` = 0), and the present at
+  0x00438780 (the 8-bit DIB, `BitBlt` or `StretchBlt` to the view) is never
+  reached. A build with the generated C at `/O2` (`-DPCRECOMP_GEN_OPT=ON`)
+  runs about 3x the indirect calls per second and still shows nothing, so
+  speed is not the wall. `UpdateWindow` is not called on the way.
+
+Next: find what gates the present call, and give the movies a path (point
+`CDROMPath` at the game's `system\Story`, the way Fury3's host answers its
+POD paths).
 
 ## Testing on netlab
 

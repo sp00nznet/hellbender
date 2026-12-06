@@ -11,7 +11,7 @@ branch.
 ## Status
 
 **Bring-up, pre-alpha.** It lifts, links and boots to its title screen on
-Windows. It does not reach the menu or a mission yet. There is no release,
+Windows, and F2 opens New Game. A mission starts but draws no frame yet. There is no release,
 installer or Linux build.
 
 | Stage | State |
@@ -19,7 +19,7 @@ installer or Linux build.
 | Version recompiled | `HELLBEND.EXE`, 1,685,504 bytes, MS Link 3.10, MFC 4; byte-identical to the retail disc's; no copy protection in the file |
 | Lift | 9,361 functions in the dispatch table, 87.9% of `.text`, **0 errors**; pcrecomp `cpp/rtti.py`, `disasm32` and `drive32`, no IDA |
 | Windows | `runtime/native32`: the PODs load, the MFC frame comes up, and the 640x480 title screen draws, headless on the test VM |
-| Next | from the title into the menu (F2, New Game) and a mission; the attract demo stops with "corrupt save game file" |
+| Next | F2 opens New Game and Begin Mission starts the mission loop, but no mission frame is drawn yet; the attract demo can stop with "corrupt save game file" |
 
 [docs/bringup.md](docs/bringup.md) logs each wall and its fix.
 
