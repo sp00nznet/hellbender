@@ -15,7 +15,8 @@
  *   Start        Esc
  *
  * The game reads its [Control] joystickActive at start; with the pad on it
- * reads 1 (pad_active, for host.c's GetPrivateProfileIntA). --no-pad (or F10's menu) leaves the joystick to Windows.
+ * reads 1 (pad_active, for host.c's GetPrivateProfileIntA). --no-pad (or
+ * F10's menu) leaves the joystick to Windows.
  * --fake-pad S MS BUTTONS LX LY RX RY LT RT: the pad's state from S seconds
  * after start for MS milliseconds, in place of a controller (netlab has
  * none); buttons in XInput's bits. Given more than once.
