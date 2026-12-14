@@ -2,7 +2,8 @@
 # Hellbender (1996) - static recompilation host, 32-bit, on pcrecomp
 #
 #   py -3 tools/catalog.py && py -3 run_lift.py     # -> src/recomp/gen/
-#   build.cmd                 # vcvarsall amd64_x86 + Ninja -> build/hellbender.exe (runtime/native32)
+#   build.cmd                 # Windows: vcvarsall amd64_x86 + Ninja -> build/hellbender.exe (runtime/native32)
+#   ./build-linux.sh          # Linux: gcc -m32 + SDL2 -> build-linux/hellbender (runtime/win32hle, no Wine)
 #
 # The toolkit is ../pcrecomp on its main branch, or -DPCRECOMP=<checkout>.
 # =============================================================================
@@ -12,13 +13,10 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 project(hellbender C)
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
-  message(FATAL_ERROR "the host must be 32-bit: build.cmd (vcvarsall amd64_x86)")
+  message(FATAL_ERROR "the host must be 32-bit: build.cmd (vcvarsall amd64_x86) on Windows, build-linux.sh on Linux")
 endif()
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
-endif()
-if(NOT MSVC)
-  message(FATAL_ERROR "runtime/native32 is MSVC x86 inline assembly (MSVC or clang-cl)")
 endif()
 
 set(PCRECOMP "${CMAKE_SOURCE_DIR}/../pcrecomp" CACHE PATH "pcrecomp checkout (its main branch)")
@@ -26,6 +24,31 @@ if(NOT EXISTS "${PCRECOMP}/cmake/pcrecomp_gen.cmake")
   message(FATAL_ERROR "no pcrecomp at ${PCRECOMP}: git clone https://github.com/sp00nznet/pcrecomp next to this folder, or -DPCRECOMP=<checkout>")
 endif()
 include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
+
+# ---- native Linux: the lifted C on runtime/win32hle (src/linux, cmake/linux-i386.cmake)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+  pkg_check_modules(SDL2_TTF REQUIRED IMPORTED_TARGET SDL2_ttf)
+  set(HLE ${PCRECOMP}/runtime/win32hle)
+  file(GLOB HLE_SOURCES CONFIGURE_DEPENDS "${HLE}/*.c")
+  list(FILTER HLE_SOURCES EXCLUDE REGEX "_selftest\\.c$")   # bink and mss: stubs without HLE_WITH_FFMPEG
+  add_executable(hellbender src/linux/main.c ${HLE_SOURCES})
+  pcrecomp_gen_sources(hellbender)
+  target_include_directories(hellbender PRIVATE src/linux src/recomp/gen ${HLE} ${PCRECOMP}/runtime/recomp32)
+  target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u RECOMP_FLAT_MEMORY RECOMP_LOCAL_REGS)
+  # 64-bit file offsets: a 32-bit stat fails with EOVERFLOW on a disk with
+  # 64-bit inode numbers (XFS, Btrfs, WSL's /mnt), and the game's files with it.
+  set_source_files_properties(src/linux/main.c ${HLE_SOURCES} PROPERTIES COMPILE_DEFINITIONS "_FILE_OFFSET_BITS=64")
+  target_compile_options(hellbender PRIVATE -fno-strict-aliasing -fwrapv)
+  target_link_libraries(hellbender PRIVATE PkgConfig::SDL2 PkgConfig::SDL2_TTF pthread m)
+  return()
+endif()
+
+# ---- Windows: runtime/native32 (MSVC x86 inline assembly: MSVC or clang-cl)
+if(NOT MSVC)
+  message(FATAL_ERROR "runtime/native32 is MSVC x86 inline assembly (MSVC or clang-cl)")
+endif()
 
 add_executable(hellbender
   src/runtime/host.c

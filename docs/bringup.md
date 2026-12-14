@@ -188,6 +188,181 @@ but on the frame, not the window the game draws in:
 
 `--classic` leaves the windows to the game, with the shadow for `--shot`.
 
+## Linux: `runtime/win32hle`
+
+The same lifted C on pcrecomp's own Win32 (`src/linux/main.c`,
+`build-linux.sh`), as [Fury3's](https://github.com/sp00nznet/fury3) Linux
+host: no Windows and no Wine. 350 of the game's 507 imports had an answer in
+win32hle when this began; the rest bind to stubs that name themselves when
+called, and most are MFC's printing and metafile calls, which the game never
+makes. The walls, in order. "The toolkit" is a change to win32hle; the rest
+is in the host.
+
+### L1. The VGA probe
+
+Section 3's wall. Here a guest fault is a host fault, so `SIGSEGV` at
+0xA0000 from `sub_00439EB0` does what the game's `catch(...)` does: the flag
+at 0x0050D740 is cleared, a zeroed read-only page is mapped there, and the
+read runs again.
+
+### L2. What had no answer
+
+Each stopped the run with `unimplemented import`:
+
+- **The toolkit:** `mciSendCommandA` (no CD audio, as `mciSendStringA`
+  beside it), `GetDIBColorTable` (the colours `SetDIBColorTable` keeps, read
+  back), `CharNextA`, `CharPrevA`, `CharToOemA` and `OemToCharA`,
+  `SystemParametersInfoA` (`SPI_GETWORKAREA`, which MFC's `CenterWindow`
+  asks before every dialog) and `TranslateMDISysAccel` (nothing taken).
+- **The host:** `DragAcceptFiles` and `SetWindowContextHelpId`, with the few
+  Fury3's host answers the same way (`GetLastActivePopup`, `IsIconic`,
+  `GetMapMode` and the rest).
+
+### L3. No view
+
+The game came up with a frame, an MDI client and an MDI child, and no view:
+it read the PODs and idled, with nothing to draw in.
+
+- **The cause:** MFC's `CMDIChildWnd::OnCreate` takes the child's
+  `CREATESTRUCT.lpCreateParams` as the `MDICREATESTRUCT` the frame sent with
+  `WM_MDICREATE`, and reads its `CCreateContext` (the view to make) from that
+  structure's `lParam`. Windows passes the structure itself; win32hle's MDI
+  client passed its `lParam`. MFC then read a context from the wrong place,
+  found no view class and made none.
+- **The fix is in the toolkit:** the MDI client hands the child the
+  `MDICREATESTRUCT`. The view (`AfxFrameOrView40s`) is then made in the
+  child.
+
+### L4. Quick Configuration
+
+The game's start is dialog 265, "Microsoft Hellbender: Quick Configuration":
+six owner-drawn buttons (New Game, Multiplayer, Restore Game, Demo, Main Menu
+and Close) on a picture the game paints on the dialog, with the controls and
+the difficulty beside them. `sub_00455480` opens it unless the command line
+named a saved game (the path at 0x00579888, section 8) or the game was
+started for a multiplayer session (0x0050D784). The frame stays hidden until
+it is answered.
+
+win32hle keeps windows and dialogs without drawing them: there is one window
+surface, the SDL window's picture. So the dialog works and cannot be seen,
+and the host presses one of its buttons for it (`WM_COMMAND` with the
+button's id, posted as the dialog is made): `--start menu` by default, or
+`new`, `multiplayer`, `restore`, `demo`, `close`; `--start dialog` leaves it
+up.
+
+### L5. The title
+
+Section 5's wall. Under the dialog the view is hidden with its frame, and a
+hidden window gets no `WM_PAINT`, in win32hle as on Windows. The host posts
+the paint when the game invalidates the view (`InvalidateRect`), or sends it
+for `RedrawWindow` with `RDW_UPDATENOW`, as the Windows host does. The title
+is then drawn: `StretchBlt` of the 640x480 8-bit picture to the view.
+
+### L6. Where the frame is
+
+After the dialog the game moved its frame to a place in the tens of
+millions, different each run.
+
+- **The cause:** it centres the frame in the desktop's rectangle,
+  `GetWindowRect(GetDesktopWindow())`. win32hle's desktop window was a
+  handle with no rectangle, and the call failed without writing one.
+- **The fix is in the toolkit:** the desktop window's rectangle is the
+  screen.
+
+On a desktop of its own 640x480 the game then takes the borderless layout
+(the frame at -1,-1, 642x482, no caption and no menu bar). The host keeps the
+frame at 0,0, the screen's size, and the view hears it is 640x480
+(`GetClientRect`), whatever MFC's layout made it: a maximized MDI child hangs
+its border over the edge, 643x483.
+
+### L7. Enter did not begin the mission
+
+F2 opened "New Game" (dialog 502), and Enter did nothing.
+
+- **The keys went to the frame.** Fury3's host posts a scripted key to the
+  game's window when no `DialogBoxParam` is up, and MFC's dialogs are not
+  made that way (`CreateDialogIndirect` and a modal loop of its own). The
+  host now gives every key to win32hle as the keyboard's
+  (`hle_input_key`): it goes to the focus, the view or a dialog's control.
+- **Enter pressed IDOK.** The focus is on the difficulty's combo box, and
+  the default push button, "Begin Mission", has the id 6102. Windows sends
+  the default button's id; win32hle sent IDOK unless the focus was on a
+  button. **The fix is in the toolkit:** Enter presses the dialog's
+  `BS_DEFPUSHBUTTON` when the focus is not on a push button.
+
+With both, the mission runs: the cockpit, the terrain and the HUD, and the
+ship flies by the keyboard (X and Z the throttle, the arrows, Space).
+
+### L8. Dialogs that would wait unseen
+
+- **Quick Help** opens over a mission when `[Help] showQuickHelpFlag` is 1,
+  as the CD's .ini has it. The host answers 0.
+- **The movies** are Smacker's, and `SMACKW32.DLL` is a Windows DLL: its 13
+  imports are stubs here. The host answers `[CD-ROM] CDROMPath` empty, as a
+  copied game folder has it, and the game plays no movie (section 7).
+
+### L9. Save Game and Restore Game
+
+Ctrl+S, and Restore Game, ask for a file through the file dialog
+(`GetSaveFileNameA`, `GetOpenFileNameA`: `C:\data`, `*.hel`), which is not
+shown either. The host answers with one file, `data\saved.hel` in the game
+folder (`--save NAME` for another), and for Restore Game only when it is
+there.
+
+- Ctrl+S in mission 1 writes `data/saved.hel` (1,342,616 bytes), and the HUD
+  says "Game is saved".
+- A fresh run with `--start restore` opens that file and is in the mission,
+  in flight, where it was saved.
+
+### L10. Sound
+
+win32hle's waveOut was a silent device that gave every buffer back at once,
+so the game's mixer ran as fast as it could mix: a 30 s run wrote 119.5 s of
+sound, and in mono, because `waveOutGetDevCapsA` wrote no capabilities to
+read the channels from. **In the toolkit**
+waveOut now plays through dsound.c's host streams, and each header comes
+back when its buffer has been played (`waveout_selftest.c`). The game then
+opens 11025 Hz, 8-bit, stereo, with a window for its `MM_WOM_DONE`
+(`CALLBACK_WINDOW`).
+
+`--wav FILE` is the Windows host's tap: a 43 s muted run into mission 1 gave
+39.8 s of sound (the device opens 3 s in), the title's music and then the
+mission's.
+
+### L11. The missions, one after another
+
+`--type TEXT@S` types letters in flight, which is how the game's cheat codes
+are entered: `IMSTUCK` ends the mission as won. A run that types it every 45
+seconds goes from mission to mission (the fly-out, the next world loaded,
+the fly-in), with a `--shot` of each:
+
+```
+build-linux/hellbender --run --headless --mute --key 0x71@8 --key 0x0D@12 \
+    --shot 30 m01.ppm --type IMSTUCK@31 --shot 75 m02.ppm --type IMSTUCK@76 ...
+```
+
+Twenty minutes of that, 26 skips: 22 missions came up one after another
+and flew, each world's terrain, sky and HUD drawn, with no fault and no
+message box in 1.2 billion indirect calls. In the 23rd (the enemy ship, in
+space: `AUNTEM8` warps straight to it) the code brings up "Retry Mission
+(Y/N)" instead, and the run went back to the title.
+
+### In a window
+
+The runs above are headless (SDL's dummy drivers). On an X display (Xvfb,
+SDL's x11 driver and OpenGL renderer) the window shows the title and the
+mission the same. The host does not hold the mouse in the window
+(`hle_screen_confine(0)`): the game flies by the keyboard or a joystick, and
+under Xvfb SDL's mouse rectangle ended the run with an XFIXES `BadValue`.
+
+### Not there yet
+
+- The dialogs are not drawn: Quick Configuration, New Game, the options and
+  the multiplayer dialogs work by the keyboard only.
+- No menu bar (the accelerators work: F2, F3, Ctrl+S, Ctrl+R, Esc).
+- No movies (Smacker), no CD audio (`redbookFlag`), no Xbox pad.
+- 640x480 only, and multiplayer is untested.
+
 ## Testing on netlab
 
 - **Build:** on the farm, `netlab build hellbender --slot hellbender`.
