@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The native Linux host on `runtime/win32hle` (`src/linux/main.c`,
+  `build-linux.sh`, `cmake/linux-i386.cmake`, `setup.sh`): gcc `-m32` and
+  SDL2, no Wine. From the title through New Game into mission 1, in flight by
+  the keyboard, with the game's sound.
+- On Linux, what its unseen dialogs need: `--start` presses a Quick
+  Configuration button (Main Menu by default), and Save Game and Restore
+  Game take `data/saved.hel` (`--save NAME`) for the file dialog's answer.
+- On Linux, `--wav`, `--key VK@S:MS` (a held key), `--type TEXT@S` (a cheat
+  code typed in flight) and `--windows`.
+- `docs/bringup.md`, "Linux": each wall and its fix, a save and a restore,
+  and every mission loaded in turn with `IMSTUCK`.
+
 ## [0.1.0] - 2026-12-06
 
 ### Added
